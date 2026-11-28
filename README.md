@@ -10,6 +10,8 @@ A responsive, browser-based RV trip planner created for the **Pablo Cabrera** br
 - Save the trip in the current browser using `localStorage`
 - Export a trip backup as JSON
 - Print a trip summary
+- Generate multi-stop Apple Maps and Google Maps directions links
+- Generate individual Google Maps links for each route leg
 - Mobile-friendly layout
 
 ## Run locally
@@ -30,6 +32,8 @@ No build tools, frameworks, API keys, or server are required.
 - Trip data is stored locally in the browser on the device being used. It is not synced between devices.
 - Export the JSON backup to keep a copy or transfer a trip.
 - Mileage and fuel costs are estimates entered by the user; this project does not calculate live routes or provide turn-by-turn navigation.
+- Apple Maps multi-stop links use Apple's unified Maps URLs (iOS 18.4/macOS 15.4 and later for the newer unified URL format). Google Maps links use its cross-platform Maps URLs; Google supports up to 3 waypoints on mobile browsers and up to 9 on other platforms.
+- Standard consumer map apps may not account for RV height, weight, length, propane, or other vehicle restrictions. Verify every route for your specific RV before driving.
 - Always verify campground reservations, road restrictions, weather, and RV route suitability before traveling.
 
 ## Brand

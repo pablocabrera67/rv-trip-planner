@@ -64,6 +64,10 @@
     .check{display:flex;gap:10px;align-items:center;color:#dce3ef;font-size:14px}
     .check input{width:17px;height:17px;accent-color:var(--gold)}
     .tips{margin-top:20px;background:#18263a;border-left:3px solid var(--gold);padding:13px 15px;border-radius:0 12px 12px 0;color:#cbd5e1;font-size:13px}
+    .leg-link{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:#0e1729;color:#e8edf7;text-decoration:none;font-size:13px}
+    .leg-link:hover{border-color:var(--gold)}
+    .leg-link span{color:var(--muted);font-size:11px}
+    .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
     footer{text-align:center;color:#75839b;font-size:12px;margin-top:28px}
     .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#e9f8ef;color:#123d29;padding:10px 16px;border-radius:999px;font-weight:700;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:.2s}
     .toast.show{opacity:1}
@@ -133,6 +137,18 @@
       </section>
 
       <section class="card">
+        <h3>Open your route in Maps</h3>
+        <p class="sub">Generate a directions link from your starting location through your stops, in the order you added them.</p>
+        <div class="hero-actions" style="margin-top:0">
+          <button class="btn primary" id="appleMapsBtn"> Open in Apple Maps</button>
+          <button class="btn secondary" id="googleMapsBtn">📍 Open in Google Maps</button>
+          <button class="btn secondary" id="copyMapsBtn">Copy Google Maps link</button>
+        </div>
+        <p id="mapsHelp" class="tips" style="margin-top:14px">Add a starting location and at least one stop with a location to generate your route links.</p>
+        <div id="legLinks" style="display:grid;gap:8px;margin-top:12px"></div>
+      </section>
+
+      <section class="card">
         <h3>Pre-trip checklist</h3>
         <p class="sub">Check off the essentials before you hit the road.</p>
         <div class="checklist" id="checklist">
@@ -185,17 +201,63 @@
       <p>🚐 ${escapeHTML($('rvType').value)} · ${stops.reduce((n,s)=>n+(Number(s.nights)||0),0)} planned night(s)</p>
       <p>🛣️ ${miles.toLocaleString()} planned miles · ⛽ ${money(cost)} estimated fuel</p>`;
   }
+  function locationForStop(stop){return [stop.name,stop.location].filter(Boolean).join(', ');}
+  function routePoints(){
+    const origin=$('startingPoint').value.trim();
+    const destinations=stops.map(locationForStop).filter(Boolean);
+    return {origin,destinations};
+  }
+  function appleMapsUrl(origin,destinations){
+    const params=new URLSearchParams();
+    if(origin) params.set('source',origin);
+    params.set('destination',destinations[destinations.length-1]);
+    destinations.slice(0,-1).forEach(point=>params.append('waypoint',point));
+    params.set('mode','driving');
+    return 'https://maps.apple.com/directions?'+params.toString();
+  }
+  function googleMapsUrl(origin,destinations){
+    const params=new URLSearchParams({api:'1',destination:destinations[destinations.length-1],travelmode:'driving'});
+    if(origin) params.set('origin',origin);
+    if(destinations.length>1) params.set('waypoints',destinations.slice(0,-1).join('|'));
+    return 'https://www.google.com/maps/dir/?'+params.toString();
+  }
+  function renderMapLinks(){
+    const {origin,destinations}=routePoints();
+    const ready=!!origin && destinations.length>0;
+    $('appleMapsBtn').disabled=!ready;
+    $('googleMapsBtn').disabled=!ready;
+    $('copyMapsBtn').disabled=!ready;
+    $('mapsHelp').textContent=ready
+      ? (destinations.length>4
+          ? 'Your Apple Maps link includes every stop. Google Maps supports up to 3 waypoints on mobile browsers and up to 9 on other platforms; use the leg-by-leg links below if Google Maps cannot load the full route. Standard map apps may not account for RV height, weight, length, or propane restrictions.'
+          : 'Your route is ready. These links open driving directions in the selected map app. Standard map apps may not account for RV height, weight, length, or propane restrictions.')
+      : 'Add a starting location and at least one stop with a location to generate your route links.';
+    const legs=[];
+    if(ready){
+      let previous=origin;
+      destinations.forEach((destination,i)=>{
+        const urlApple=appleMapsUrl(previous,[destination]);
+        const urlGoogle=googleMapsUrl(previous,[destination]);
+        legs.push(`<a class="leg-link" href="${urlGoogle}" target="_blank" rel="noopener"><div><strong>Leg ${i+1}: ${escapeHTML(previous)} → ${escapeHTML(destination)}</strong><br><span>Open this individual leg in Google Maps</span></div><span>↗</span></a>`);
+        previous=destination;
+      });
+    }
+    $('legLinks').innerHTML=legs.join('');
+  }
+  $('appleMapsBtn').addEventListener('click',()=>{const r=routePoints();if(r.origin&&r.destinations.length)window.open(appleMapsUrl(r.origin,r.destinations),'_blank','noopener');});
+  $('googleMapsBtn').addEventListener('click',()=>{const r=routePoints();if(r.origin&&r.destinations.length)window.open(googleMapsUrl(r.origin,r.destinations),'_blank','noopener');});
+  $('copyMapsBtn').addEventListener('click',async()=>{const r=routePoints();if(!r.origin||!r.destinations.length)return;try{await navigator.clipboard.writeText(googleMapsUrl(r.origin,r.destinations));showToast('Google Maps route link copied');}catch(e){showToast('Copy unavailable in this browser');}});
   function payload(){const trip={};tripFields.forEach(id=>trip[id]=$(id).value);return {app:'RoadReady RV Trip Planner',version:1,trip,stops,checklist:[...$('checklist').querySelectorAll('input')].map(x=>x.checked)};}
   function save(){localStorage.setItem('roadready-trip',JSON.stringify(payload()));showToast('Trip saved on this device');}
   function showToast(msg){$('toast').textContent=msg;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),1900);}
   $('addStop').addEventListener('click',()=>{
     const name=$('stopName').value.trim(); if(!name){$('stopName').focus();return;}
     stops.push({name,location:$('stopLocation').value.trim(),type:$('stopType').value,miles:Number($('stopMiles').value)||0,nights:Number($('stopNights').value)||0,notes:$('stopNotes').value.trim()});
-    ['stopName','stopLocation','stopMiles','stopNotes'].forEach(id=>$(id).value='');$('stopNights').value=1;render();
+    ['stopName','stopLocation','stopMiles','stopNotes'].forEach(id=>$(id).value='');$('stopNights').value=1;render();renderMapLinks();
   });
-  $('stopList').addEventListener('click',e=>{const b=e.target.closest('[data-remove]');if(b){stops.splice(Number(b.dataset.remove),1);render();}});
+  $('stopList').addEventListener('click',e=>{const b=e.target.closest('[data-remove]');if(b){stops.splice(Number(b.dataset.remove),1);render();renderMapLinks();}});
   $('saveBtn').addEventListener('click',save);
-  [...tripFields].forEach(id=>$(id).addEventListener('input',render));
+  [...tripFields].forEach(id=>$(id).addEventListener('input',()=>{render();renderMapLinks();}));
   $('exportBtn').addEventListener('click',()=>{
     const blob=new Blob([JSON.stringify(payload(),null,2)],{type:'application/json'});
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='roadready-rv-trip.json';a.click();URL.revokeObjectURL(a.href);
@@ -205,6 +267,7 @@
     if(saved){tripFields.forEach(id=>{if(saved.trip&&saved.trip[id]!==undefined)$(id).value=saved.trip[id];});stops=Array.isArray(saved.stops)?saved.stops:[];if(Array.isArray(saved.checklist))saved.checklist.forEach((v,i)=>{const el=$('checklist').querySelectorAll('input')[i];if(el)el.checked=!!v;});}
   }catch(e){console.warn('Could not load saved trip',e);}
   render();
+  renderMapLinks();
 })();
 </script>
 </body>
